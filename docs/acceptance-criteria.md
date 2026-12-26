@@ -248,6 +248,8 @@ Maestro reads the accessibility tree, so `ios` rows prove what a person can reac
 | AC-IOS-14 | On a real iPhone with VoiceOver on (the simulator doesn't have it), swiping up or down on a slider, such as Spacing or a photo's zoom, changes its value and says the new one. | manual |
 | AC-IOS-17 | Every Share hands the share sheet the image at a new path, still named `storystitch.jpg` or `.png`, and removes the one shared before it. | auto |
 | AC-IOS-18 | On a real iPhone, sharing a collage to a Messages chat, editing it, then sharing again sends the edited collage, not the first one again. | manual |
+| AC-IOS-20 | On iPhone Duo the editor fits the space it has: closed, or sharing the open screen with another app, the tabs sit on the side; open wide, the collage is left of the fold and the tools right of it; open and upright, it stacks like on any iPhone. | auto |
+| AC-IOS-21 | On a real iPhone Duo or in Device Hub, opening, closing and turning it mid-collage keeps the photos, layout and chosen tool, in the collage and in the layout editor, with nothing cut off or under the camera or across the fold. | manual |
 
 ## Accounts
 
