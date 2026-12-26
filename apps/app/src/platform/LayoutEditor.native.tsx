@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fontFamily, type as typography } from "../theme";
 import { DrawOutline, SaveActions, UseActions } from "../LayoutSheetActions";
 import { ToolGrid } from "../ui/Actions";
+import { useArrangement } from "../useArrangement";
 import { Button } from "../ui/Button";
 import { useLayoutEditor, type CellMover, type Handle, type Move } from "../useLayoutEditor";
 import type { Photo } from "./photos.native";
@@ -118,6 +119,9 @@ export default function LayoutEditor({ photos, style, start, signedIn, onCancel,
   const origin = useRef<Point>({ x: 0, y: 0 });
   const editor = useLayoutEditor({ photos, style, start, onUse, onSaved, frameOrigin: () => origin.current });
   const { layout, order, crops, selected, dropTarget, fade, problems, view, fit, handles, tools, finishDrag, countText, saving, setSaving } = editor;
+  // Only open wide is there room beside the preview. Everywhere else the tools go below it.
+  const { arrangement, leftHalf } = useArrangement();
+  const halves = arrangement === "halves";
   const [fingerCount, setFingerCount] = useState(0);
   const root = useRef<HostInstance>(null);
   // A light tick when something snaps, or a photo lifts out of its shape.
@@ -203,34 +207,36 @@ export default function LayoutEditor({ photos, style, start, signedIn, onCancel,
         <Button label="Done" primary onPress={editor.done} />
       </View>
 
-      <View style={styles.stage} onLayout={(e) => fit(e.nativeEvent.layout.width, e.nativeEvent.layout.height)}>
-        <View style={{ width: view.width, height: view.height }}>
-          <View
-            ref={previewBox}
-            aria-label={`Layout being edited: ${countText}`}
-            style={styles.preview}
-            {...picking}
-            onAccessibilityTap={editor.putPickedInChosen}
-            {...preview.panHandlers}
-          >
-            <Canvas pointerEvents="none" style={{ width: view.width, height: view.height }}>
-              <Picture picture={picture} />
-            </Canvas>
+      <View style={[styles.body, halves && styles.beside]}>
+        <View style={[styles.stage, halves && { flex: 0, width: leftHalf }]} onLayout={(e) => fit(e.nativeEvent.layout.width, e.nativeEvent.layout.height)}>
+          <View style={{ width: view.width, height: view.height }}>
+            <View
+              ref={previewBox}
+              aria-label={`Layout being edited: ${countText}`}
+              style={styles.preview}
+              {...picking}
+              onAccessibilityTap={editor.putPickedInChosen}
+              {...preview.panHandlers}
+            >
+              <Canvas pointerEvents="none" style={{ width: view.width, height: view.height }}>
+                <Picture picture={picture} />
+              </Canvas>
+            </View>
+            {editor.outline && <DrawOutline box={editor.outline} />}
+            {editor.cellMover && <MoveCell mover={editor.cellMover} />}
+            {handles.map((h) => (
+              <LineOrHandle key={h.key} handle={h} onGrab={grabHandle} onMove={editor.moveHandle} onEnd={finishDrag} />
+            ))}
           </View>
-          {editor.outline && <DrawOutline box={editor.outline} />}
-          {editor.cellMover && <MoveCell mover={editor.cellMover} />}
-          {handles.map((h) => (
-            <LineOrHandle key={h.key} handle={h} onGrab={grabHandle} onMove={editor.moveHandle} onEnd={finishDrag} />
-          ))}
         </View>
-      </View>
 
-      <View aria-label="Layout tools" style={styles.tools}>
-        <Text role="status" style={styles.status}>
-          {editor.status}
-        </Text>
-        {editor.tray && <PhotoTray photos={photos} tray={{ ...editor.tray, grab: grabPhoto }} />}
-        {editor.palette ? <ShapePalette palette={{ ...editor.palette, grab: grabShape }} /> : tools.length > 0 && <ToolGrid tools={tools} scroll={editor.toolsScroll} />}
+        <View aria-label="Layout tools" style={[styles.tools, halves && styles.toolsHalf]}>
+          <Text role="status" style={styles.status}>
+            {editor.status}
+          </Text>
+          {editor.tray && <PhotoTray photos={photos} tray={{ ...editor.tray, grab: grabPhoto }} />}
+          {editor.palette ? <ShapePalette palette={{ ...editor.palette, grab: grabShape }} /> : tools.length > 0 && <ToolGrid tools={tools} scroll={editor.toolsScroll && !halves} />}
+        </View>
       </View>
 
       {editor.tray?.ghost && (
@@ -290,6 +296,8 @@ export default function LayoutEditor({ photos, style, start, signedIn, onCancel,
 
 const styles = StyleSheet.create({
   editor: { backgroundColor: colors.bg },
+  body: { flex: 1, minHeight: 0 },
+  beside: { flexDirection: "row" },
   bar: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 8 },
   count: { flex: 1, fontFamily, fontSize: 16, fontWeight: "700", color: colors.text, textAlign: "center" },
   stage: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
@@ -297,6 +305,7 @@ const styles = StyleSheet.create({
   handle: { position: "absolute", alignItems: "center", justifyContent: "center" },
   grip: { borderWidth: 3, borderColor: colors.bg, borderRadius: 999, backgroundColor: colors.accent },
   tools: { minHeight: 128, justifyContent: "center", gap: 8, paddingTop: 10, paddingBottom: 14, paddingHorizontal: 12, borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: colors.surface },
+  toolsHalf: { flex: 1, minWidth: 0, gap: 16, borderTopRightRadius: 0 },
   status: { fontFamily, fontSize: 15, color: colors.muted, textAlign: "center" },
   ghost: { position: "absolute", width: THUMB, height: THUMB, overflow: "hidden", borderRadius: 12, borderWidth: 2, borderColor: colors.accent, opacity: 0.9 },
   shapeGhost: { width: SHAPE_BUTTON, height: SHAPE_BUTTON, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },

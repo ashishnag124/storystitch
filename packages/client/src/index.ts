@@ -1,4 +1,5 @@
 export * from "./api";
+export * from "./arrangement";
 export * from "./autoColor";
 export * from "./captions";
 export * from "./draft";
