@@ -2,7 +2,7 @@ import { DEFAULT_STYLE, assignedScene, blankDraft, autoColor, cellShapes, newSce
 import { MAX_ZOOM, MIN_ZOOM, clampCrop } from "@storystitch/layout-engine";
 import { STORY_CANVAS, type Layout, type SavedLayout } from "@storystitch/shared";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { AppState, Platform, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { AccountLink } from "./AccountLink";
 import { deleteSaved, listSaved, recordExport } from "./api";
 import { BLANK_LAYOUT_ENABLED, DESCRIBE_LAYOUT_ENABLED, FIT_LAYOUTS_ENABLED, LAYOUT_EDITOR_ENABLED, LOOKS_ENABLED, SHUFFLE_ENABLED, TEXT_ENABLED } from "./config";
@@ -25,6 +25,7 @@ import { Button } from "./ui/Button";
 import { Choice } from "./ui/Choice";
 import { Toast } from "./ui/Toast";
 import { upscaleWarnings } from "./upscale";
+import { useArrangement } from "./useArrangement";
 import { usePlus } from "./usePlus";
 import { track } from "./usage";
 
@@ -105,6 +106,8 @@ export function Editor({ photos, summary, notices, privacy, popularity, onStartO
   const [confirmDelete, setConfirmDelete] = useState(false);
   const location = useLocation();
   const onAccountScreen = (ACCOUNT_PATHS as readonly string[]).includes(location.pathname);
+  const { arrangement, leftHalf, rail, railLeft } = useArrangement();
+  const halves = arrangement === "halves";
   const [selected, setSelected] = useState<number | null>(null);
   /** The caption being edited in the Text tool. */
   const [caption, setCaption] = useState<number | null>(null);
@@ -291,7 +294,7 @@ export function Editor({ photos, summary, notices, privacy, popularity, onStartO
   const covered = Boolean(building && LayoutEditor);
 
   return (
-    <View role="main" style={styles.editor}>
+    <View role="main" style={[styles.editor, rail && !covered && !onAccountScreen && styles.unclipped]}>
       <View aria-hidden={covered} style={styles.bar}>
         <Text role="heading" aria-level={1} style={styles.hidden}>
           StoryStitch editor
@@ -314,169 +317,174 @@ export function Editor({ photos, summary, notices, privacy, popularity, onStartO
         </View>
       </View>
 
-      <View aria-hidden={covered} style={styles.stage}>
-        <Stage
-          ref={stage}
-          scene={scene}
-          photos={photos}
-          selected={selected}
-          onSelect={(cell) => {
-            setSelected(cell);
-            if (cell !== null) setCaption(null);
-          }}
-          onScene={onScene}
-          onStatus={setStatus}
-          mark={mark}
-          caption={tool === "text" ? caption : null}
-          onCaption={(index) => {
-            setCaption(index);
-            setSelected(null);
-            setTool("text");
-          }}
-        />
-        <View aria-live="polite" style={styles.toasts} pointerEvents="box-none">
-          {toasts.map((t) => (
-            <Toast key={t.text} {...t} onClose={() => setToasts((all) => all.filter((x) => x.text !== t.text))} />
-          ))}
-          {exportError && (
-            <Text role="alert" style={styles.exportError}>
-              Couldn't prepare the image. Try another layout or start over.
-            </Text>
-          )}
-        </View>
-        <Text role="status" style={styles.hidden}>
-          {status}
-        </Text>
-      </View>
-
-      <View aria-hidden={covered} role="region" aria-label={panelTitle} style={[styles.panel, (showActions || (selected === null && (tool === "text" || (LOOKS_ENABLED && tool === "style")))) && styles.panelActions]}>
-        {selected !== null ? (
-          <View style={styles.photoTool}>
-            <Text style={typography.hint}>Tap another photo to swap them. Double-tap to zoom.</Text>
-            <Slider
-              label="Zoom"
-              min={MIN_ZOOM}
-              max={MAX_ZOOM}
-              step={0.01}
-              value={scene.crops[selected]!.zoom}
-              display={`${scene.crops[selected]!.zoom.toFixed(1)}×`}
-              onChange={(zoom) => setZoom(selected, zoom)}
-            />
-          </View>
-        ) : tool === "layouts" ? (
-          <View style={styles.layoutsTool}>
-            <LayoutStrip
-              options={styledOptions}
-              current={scene}
-              onSelect={(option) => {
-                track("layout_chosen", { layout: usageLayout(option.layout.id) });
-                chooseLayout(option);
+      <View style={[styles.body, rail && styles.beside, railLeft && rail && styles.besideLeft]}>
+        <View style={[styles.main, halves && styles.beside]}>
+          <View aria-hidden={covered} style={[styles.stage, halves && { flex: 0, width: leftHalf }]}>
+            <Stage
+              ref={stage}
+              scene={scene}
+              photos={photos}
+              selected={selected}
+              onSelect={(cell) => {
+                setSelected(cell);
+                if (cell !== null) setCaption(null);
               }}
-              mine={yours}
-              leading={
-                SHUFFLE_ENABLED && (
-                  <ShuffleButton
-                    options={styledOptions}
-                    scene={scene}
-                    photos={photos}
-                    yours={yours}
-                    onShuffle={(next) => {
-                      timeLayoutSwitch();
-                      stage.current?.crossfade();
-                      setScene(next);
-                      setConfirmDelete(false);
-                    }}
-                  />
-                )
-              }
+              onScene={onScene}
+              onStatus={setStatus}
+              mark={mark}
+              caption={tool === "text" ? caption : null}
+              onCaption={(index) => {
+                setCaption(index);
+                setSelected(null);
+                setTool("text");
+              }}
             />
-            {LAYOUT_EDITOR_ENABLED && (
-              <View style={styles.layoutActions}>
-                {confirmDelete ? (
-                  <>
-                    <Text numberOfLines={1} style={[typography.body, styles.layoutAction]}>
-                      Delete {scene.layout.name}?
-                    </Text>
-                    <Button label="Keep" quiet onPress={() => setConfirmDelete(false)} />
-                    <Button label="Delete" primary danger onPress={() => void deleteCurrent()} />
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.layoutAction}>
-                      <Button label="Edit this layout" primary trackAs="edit_layout" onPress={openEditor} />
-                      {BLANK_LAYOUT_ENABLED && <Button label="Start from blank" trackAs="blank_layout" onPress={openBlankEditor} />}
-                      {DESCRIBE_LAYOUT_ENABLED && DescribeAction && <DescribeAction photoCount={photos.length} onLayout={openDescribedEditor} />}
-                    </View>
-                    {mineIds.has(scene.layout.id) && <Button label="Delete" quiet danger onPress={() => setConfirmDelete(true)} />}
-                  </>
+            <View aria-live="polite" style={styles.toasts} pointerEvents="box-none">
+              {toasts.map((t) => (
+                <Toast key={t.text} {...t} onClose={() => setToasts((all) => all.filter((x) => x.text !== t.text))} />
+              ))}
+              {exportError && (
+                <Text role="alert" style={styles.exportError}>
+                  Couldn't prepare the image. Try another layout or start over.
+                </Text>
+              )}
+            </View>
+            <Text role="status" style={styles.hidden}>
+              {status}
+            </Text>
+          </View>
+
+          <View aria-hidden={covered} role="region" aria-label={panelTitle} style={[styles.panel, (showActions || (selected === null && (tool === "text" || (LOOKS_ENABLED && tool === "style")))) && styles.panelActions, halves && styles.panelHalf]}>
+            {selected !== null ? (
+              <View style={styles.photoTool}>
+                <Text style={typography.hint}>Tap another photo to swap them. Double-tap to zoom.</Text>
+                <Slider
+                  label="Zoom"
+                  min={MIN_ZOOM}
+                  max={MAX_ZOOM}
+                  step={0.01}
+                  value={scene.crops[selected]!.zoom}
+                  display={`${scene.crops[selected]!.zoom.toFixed(1)}×`}
+                  onChange={(zoom) => setZoom(selected, zoom)}
+                />
+              </View>
+            ) : tool === "layouts" ? (
+              <View style={[styles.layoutsTool, halves && styles.layoutsHalf]}>
+                <LayoutStrip
+                  options={styledOptions}
+                  current={scene}
+                  onSelect={(option) => {
+                    track("layout_chosen", { layout: usageLayout(option.layout.id) });
+                    chooseLayout(option);
+                  }}
+                  mine={yours}
+                  wrap={halves}
+                  leading={
+                    SHUFFLE_ENABLED && (
+                      <ShuffleButton
+                        options={styledOptions}
+                        scene={scene}
+                        photos={photos}
+                        yours={yours}
+                        onShuffle={(next) => {
+                          timeLayoutSwitch();
+                          stage.current?.crossfade();
+                          setScene(next);
+                          setConfirmDelete(false);
+                        }}
+                      />
+                    )
+                  }
+                />
+                {LAYOUT_EDITOR_ENABLED && (
+                  <View style={styles.layoutActions}>
+                    {confirmDelete ? (
+                      <>
+                        <Text numberOfLines={1} style={[typography.body, styles.layoutAction]}>
+                          Delete {scene.layout.name}?
+                        </Text>
+                        <Button label="Keep" quiet onPress={() => setConfirmDelete(false)} />
+                        <Button label="Delete" primary danger onPress={() => void deleteCurrent()} />
+                      </>
+                    ) : (
+                      <>
+                        <View style={[styles.layoutAction, arrangement === "rail" && styles.layoutActionRow]}>
+                          <Button label="Edit this layout" primary trackAs="edit_layout" onPress={openEditor} />
+                          {BLANK_LAYOUT_ENABLED && <Button label="Start from blank" trackAs="blank_layout" onPress={openBlankEditor} />}
+                          {DESCRIBE_LAYOUT_ENABLED && DescribeAction && <DescribeAction photoCount={photos.length} onLayout={openDescribedEditor} />}
+                        </View>
+                        {mineIds.has(scene.layout.id) && <Button label="Delete" quiet danger onPress={() => setConfirmDelete(true)} />}
+                      </>
+                    )}
+                  </View>
                 )}
               </View>
+            ) : tool === "style" ? (
+              <StylePanel layout={scene.layout} style={scene.style} onChange={(style) => setScene((s) => withStyle(s, style, photos))} photo={photos[0]!} />
+            ) : tool === "text" ? (
+              <TextPanel captions={scene.captions ?? []} selected={caption} onChange={(captions) => setScene((s) => ({ ...s, captions }))} onSelect={setCaption} />
+            ) : (
+              <ScrollView contentContainerStyle={styles.exportTool}>
+                <FormatSelect value={format} onChange={setFormat} />
+                <View style={styles.markRow}>
+                  <Text style={typography.hint}>Made with StoryStitch</Text>
+                  <Switch
+                    aria-label="Made with StoryStitch"
+                    value={mark}
+                    onValueChange={setMark}
+                    disabled={plus.locked}
+                    trackColor={{ false: colors.border, true: colors.accent }}
+                    thumbColor={colors.text}
+                    ios_backgroundColor={colors.border}
+                    // React Native Web colors the thumb of a switch that's on with its own prop.
+                    {...{ activeThumbColor: colors.text }}
+                  />
+                </View>
+                {plus.locked &&
+                  (upsell ? (
+                    <PlusUpsell recheck={plus.recheck} onClose={() => setUpsell(false)} />
+                  ) : (
+                    <View style={styles.markRow}>
+                      <Button label="Remove the mark" quiet trackAs="plus_upsell" onPress={() => setUpsell(true)} />
+                    </View>
+                  ))}
+                {warnings.length > 0 && (
+                  <View role="list" style={styles.warnings}>
+                    {warnings.map((w) => (
+                      <Text key={w.photo} role="listitem" style={styles.warning}>
+                        {w.name} is enlarged {w.factor.toFixed(1)}× and may look soft.
+                      </Text>
+                    ))}
+                  </View>
+                )}
+                <Text style={typography.hint}>{privacy}</Text>
+              </ScrollView>
             )}
           </View>
-        ) : tool === "style" ? (
-          <StylePanel layout={scene.layout} style={scene.style} onChange={(style) => setScene((s) => withStyle(s, style, photos))} photo={photos[0]!} />
-        ) : tool === "text" ? (
-          <TextPanel captions={scene.captions ?? []} selected={caption} onChange={(captions) => setScene((s) => ({ ...s, captions }))} onSelect={setCaption} />
-        ) : (
-          <ScrollView contentContainerStyle={styles.exportTool}>
-            <FormatSelect value={format} onChange={setFormat} />
-            <View style={styles.markRow}>
-              <Text style={typography.hint}>Made with StoryStitch</Text>
-              <Switch
-                aria-label="Made with StoryStitch"
-                value={mark}
-                onValueChange={setMark}
-                disabled={plus.locked}
-                trackColor={{ false: colors.border, true: colors.accent }}
-                thumbColor={colors.text}
-                ios_backgroundColor={colors.border}
-                // React Native Web colors the thumb of a switch that's on with its own prop.
-                {...{ activeThumbColor: colors.text }}
-              />
-            </View>
-            {plus.locked &&
-              (upsell ? (
-                <PlusUpsell recheck={plus.recheck} onClose={() => setUpsell(false)} />
-              ) : (
-                <View style={styles.markRow}>
-                  <Button label="Remove the mark" quiet trackAs="plus_upsell" onPress={() => setUpsell(true)} />
-                </View>
-              ))}
-            {warnings.length > 0 && (
-              <View role="list" style={styles.warnings}>
-                {warnings.map((w) => (
-                  <Text key={w.photo} role="listitem" style={styles.warning}>
-                    {w.name} is enlarged {w.factor.toFixed(1)}× and may look soft.
-                  </Text>
-                ))}
-              </View>
-            )}
-            <Text style={typography.hint}>{privacy}</Text>
-          </ScrollView>
-        )}
-      </View>
+        </View>
 
-      <View aria-hidden={covered} role="tablist" aria-label="Tools" style={styles.tabbar}>
-        {TOOLS.map((t) => {
-          const current = selected === null && tool === t.id;
-          return (
-            <Choice
-              key={t.id}
-              role="tab"
-              aria-selected={current}
-              trackAs={`tool_${t.id}`}
-              onPress={() => {
-                setTool(t.id);
-                setSelected(null);
-              }}
-              style={styles.tab}
-            >
-              <TabGlyph tool={t.id} ink={current ? colors.accent : colors.muted} />
-              <Text style={[styles.tabLabel, current && styles.tabCurrent]}>{t.label}</Text>
-              {t.id === "export" && warnings.length > 0 && <View role="img" aria-label="(has warnings)" style={styles.badge} />}
-            </Choice>
-          );
-        })}
+        <View aria-hidden={covered} role="tablist" aria-label="Tools" style={[styles.tabbar, rail && [styles.rail, rail]]}>
+          {TOOLS.map((t) => {
+            const current = selected === null && tool === t.id;
+            return (
+              <Choice
+                key={t.id}
+                role="tab"
+                aria-selected={current}
+                trackAs={`tool_${t.id}`}
+                onPress={() => {
+                  setTool(t.id);
+                  setSelected(null);
+                }}
+                style={[styles.tab, rail && styles.railTab]}
+              >
+                <TabGlyph tool={t.id} ink={current ? colors.accent : colors.muted} />
+                <Text style={[styles.tabLabel, current && styles.tabCurrent]}>{t.label}</Text>
+                {t.id === "export" && warnings.length > 0 && <View role="img" aria-label="(has warnings)" style={styles.badge} />}
+              </Choice>
+            );
+          })}
+        </View>
       </View>
 
       {building && LayoutEditor && (
@@ -497,13 +505,23 @@ export function Editor({ photos, summary, notices, privacy, popularity, onStartO
 }
 
 const styles = StyleSheet.create({
-  editor: { flex: 1, width: "100%", maxWidth: 560, alignSelf: "center", overflow: "hidden" },
+  // On iOS the editor fills whatever screen it has. On the web it stays phone-sized.
+  editor: { flex: 1, width: "100%", maxWidth: Platform.OS === "ios" ? undefined : 560, alignSelf: "center", overflow: "hidden" },
+  body: { flex: 1, minHeight: 0 },
+  main: { flex: 1, minHeight: 0, minWidth: 0 },
+  // The tabs can sit outside the editor, over the system's strip. Clipped again under a screen that covers the editor.
+  unclipped: { overflow: "visible" },
+  beside: { flexDirection: "row" },
+  besideLeft: { flexDirection: "row-reverse" },
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 6, paddingHorizontal: 12 },
   barActions: { flexDirection: "row", gap: 8 },
   panelActions: { height: "auto", minHeight: 132, paddingVertical: 8 },
+  panelHalf: { flex: 1, height: "auto", minWidth: 0, borderTopRightRadius: 0 },
   layoutsTool: { gap: 6 },
+  layoutsHalf: { flex: 1, minHeight: 0, gap: 12, paddingVertical: 8 },
   layoutActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   layoutAction: { flex: 1, gap: 8 },
+  layoutActionRow: { flexDirection: "row", flexWrap: "wrap" },
   backdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 20, justifyContent: "flex-end", backgroundColor: "rgba(0, 0, 0, 0.5)" },
   sheet: { gap: 12, padding: 20, borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: colors.surface },
   sheetActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -514,6 +532,8 @@ const styles = StyleSheet.create({
   photoTool: { gap: 4 },
   tabbar: { flexDirection: "row", flexShrink: 0, backgroundColor: colors.surface },
   tab: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 2 },
+  rail: { flexDirection: "column", justifyContent: "center", gap: 8 },
+  railTab: { flex: 0, minHeight: 60 },
   tabLabel: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.muted },
   tabCurrent: { fontWeight: "800", color: colors.accent },
   badge: { position: "absolute", top: 10, right: "30%", width: 8, height: 8, borderRadius: 4, backgroundColor: "#d97706" },

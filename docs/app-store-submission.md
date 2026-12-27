@@ -123,6 +123,27 @@ This build includes native code for an upcoming on-device text-to-layout feature
 
 Screenshot 08 (Style) is out of date, and none of the screenshots show the blank canvas.
 
+## Version 1.4.0
+
+Built from release v1.4.0. Promotional text, keywords, description and screenshots stay as above. Everything below goes in the new 1.4.0 version in App Store Connect, set to release automatically once approved.
+
+### What's new
+
+```text
+• Made for iPhone Duo: closed, your collage gets more of the screen. Open, it sits beside your tools.
+• Looks: one tap gives every photo in your collage the same style.
+• Text: add captions, dates and places in four fonts.
+• Shuffle: tap for a fresh layout.
+```
+
+### App Review
+
+The notes from 1.3.1 still apply, with the same demo account and Sign-in required. Add this to them:
+
+```text
+New in 1.4.0: Style tab > Look applies a photo filter to the whole collage. Text tab > "Add text" adds a caption, which can be dragged. Layouts tab > "Shuffle" picks another layout. On iPhone Duo the editor rearranges itself for the outer and inner displays. All of this runs on the device.
+```
+
 ## Review history
 
 | Date | Build | Result |
